@@ -1,0 +1,248 @@
+  {% extends 'layout.html' %}
+
+  {% block content %}
+    <h1>{{title}}</h1>
+    <a href="/" id="exit-btn">방 나가기</a>
+    <fieldset>
+      <legend>채팅 내용</legend>
+      <div id="chat-list">
+        {% for chat in chats %}
+          {% if chat.user == user %}
+            <div class="mine" style="color: '{{ chat.user }}'">
+              <div>{{ chat.user }}</div>
+              {% if chat.gif %}
+                <img src="/gif/{{ chat.gif }}">
+              {% else %}
+                <div>{{ chat.chat }}</div>
+              {% endif %}
+            </div>
+          {% elif chat.user == 'system' %}
+            <div class="system">
+              <div>{{ chat.chat }}</div>
+            </div>
+          {% else %}
+            <div class="other" style="color: '{{ chat.user }}'">
+              <div>{{ chat.user }}</div>
+              {% if chat.gif %}
+                <img src="/gif/{{ chat.gif }}">
+              {% else %}
+                <div>{{ chat.chat }}</div>
+              {% endif %}
+            </div>
+          {% endif %}
+        {% endfor %}
+      </div>
+      <div id="participants"></div>
+    </fieldset>
+  <form id="chat-form">
+    <label for="gif">GIF 올리기</label>
+    <input type="file" id="gif" name="gif" accept="image/gif">
+    
+    <!-- 귓속말 대상 선택 -->
+    <select id="whisper-target">
+      <option value="">일반 채팅</option>
+    </select>
+
+    <input type="text" id="chat" name="chat" placeholder="메시지를 입력하세요">
+    <button type="submit">전송</button>
+  </form>
+
+    <script src="https://unpkg.com/axios/dist/axios.min.js"></script>
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+        const targetSelect = document.getElementById('whisper-target');
+      const socket = io.connect('http://www.localhost:8005/chat', {
+        path: '/socket.io',
+        withCredentials: true
+      });
+
+
+      socket.emit('join', new URL(location).pathname.split('/').at(-1));
+      let  isOwner=false; 
+      let  socketid = 0;
+      socket.on('me',function (data){
+        isOwner = data.isOwner;
+        socketid= data.id; 
+      })
+     
+      socket.on('join', function (data) {
+        const div = document.createElement('div');
+      div.classList.add('system');
+      const chat = document.createElement('div');
+      chat.textContent = data.chat;
+      div.appendChild(chat);
+      document.querySelector('#chat-list').appendChild(div);
+
+
+    // 2. 귓속말 할수있는참여자 목록 업데이트
+    const participantsDiv = document.querySelector('#participants');
+    participantsDiv.innerHTML = ''; // 초기화
+
+    const title = document.createElement('h4');
+    title.textContent = `참여자 (${data.participants.length}명)`;
+    participantsDiv.appendChild(title);
+
+    data.participants.forEach(id => {
+      let p = document.createElement('div');
+      p.textContent = id; // 여기서 id 대신 닉네임이나 색상 표시 가능
+
+  if (isOwner) {
+    if(!(id === socketid)){ 
+    const kickBtn = document.createElement('button');
+          kickBtn.textContent = '강퇴';
+          kickBtn.addEventListener('click', () => {
+          socket.emit('kickUser',id); // 서버에 강퇴 요청
+    });
+      p.appendChild(kickBtn); // 여기서 div(참가자 이름) 뒤에 버튼 추가
+
+      } 
+      }
+    participantsDiv.appendChild(p);
+      });
+
+      targetSelect.innerHTML = '<option value="">일반 채팅</option>'; // 초기화
+
+      data.participants.forEach(user => {
+        targetSelect.innerHTML += `<option value="${user}">${user}</option>`;
+      });    
+
+  });
+
+
+    
+    
+    socket.on('exit', function (data) {
+    // 나간 메시지 표시
+    const div = document.createElement('div');
+    div.classList.add('system');
+    const chat = document.createElement('div');
+    chat.textContent = data.chat;
+    div.appendChild(chat);
+    document.querySelector('#chat-list').appendChild(div);
+
+    // 귓속말할수있는 참여자 목록 업데이트
+    const participantsDiv = document.querySelector('#participants');
+    participantsDiv.innerHTML = ''; // 초기화
+
+    const title = document.createElement('h4');
+    title.textContent = `참여자 (${data.participants.length}명)`;
+    participantsDiv.appendChild(title);
+
+    
+
+    data.participants.forEach(id => {
+      p = document.createElement('div');
+      p.textContent = id; // 여기서 id 대신 닉네임이나 색상 표시 가능
+  if (isOwner) {
+    if(!(id === socketid)){ 
+    const kickBtn = document.createElement('button');
+          kickBtn.textContent = '강퇴';
+          kickBtn.addEventListener('click', () => {
+          socket.emit('kickUser',id); // 서버에 강퇴 요청
+    });
+      p.appendChild(kickBtn); // 여기서 div(참가자 이름) 뒤에 버튼 추가
+
+      } 
+      }
+    participantsDiv.appendChild(p);
+      });
+
+    });
+
+    
+      targetSelect.innerHTML = '<option value="">일반 채팅</option>'; // 초기화
+
+    data.participants.forEach(user => {
+      targetSelect.innerHTML += `<option value="${user}">${user}</option>`;
+    });
+    socket.on('whisper', (data) => {
+    // data: { user: '닉네임', message: '내용' }
+    addChatMessage(`[귓속말] ${data.user}: ${data.message}`, true);
+  });
+    
+
+  // 채팅창에 메시지 추가 함수
+  function addChatMessage(text, isWhisper = false) {
+    const chatList = document.getElementById('chat-list');
+    const div = document.createElement('div');
+    
+    // 귓속말일 경우 스타일 다르게
+    if (isWhisper) {
+      div.style.color = 'purple';
+      div.style.fontStyle = 'italic';
+    }
+    div.textContent = text;
+    chatList.appendChild(div);
+  }
+      socket.on('chat', function (data) {
+        const div = document.createElement('div');
+        if (data.user === '{{user}}') {
+          div.classList.add('mine');
+        } else {
+          div.classList.add('other');
+        }
+        const name = document.createElement('div');
+        name.textContent = data.user;
+        div.appendChild(name);
+        if (data.chat) {
+          const chat = document.createElement('div');
+          chat.textContent = data.chat;
+          div.appendChild(chat);
+        } else {
+          const gif = document.createElement('img');
+          gif.src = '/gif/' + data.gif;
+          div.appendChild(gif);
+        }
+        div.style.color = data.user;
+        document.querySelector('#chat-list').appendChild(div);
+      });
+
+      
+socket.on('kicked', (data) => {
+    console.log('강퇴 이벤트 수신');
+    
+        alert(data.message);
+        window.location.href = data.redirectUrl;
+    });
+
+      document.getElementById('chat-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const message = document.getElementById('chat').value.trim();
+      const targetId = targetSelect.value;
+
+      if (!message) return;
+
+      if (targetId) {
+        // 귓속말
+        socket.emit('whisper', { to: targetId, message });
+      } else {
+        // 일반 채팅
+        if (e.target.chat.value) {
+          axios.post('/room/{{room._id}}/chat', {
+            chat: this.chat.value,
+          })
+            .then(() => {
+              e.target.chat.value = '';
+            })
+            .catch((err) => {
+              console.error(err);
+            });   
+        }    } 
+
+      document.getElementById('chat').value = '';
+    });
+
+      document.querySelector('#gif').addEventListener('change', function (e) {
+        console.log(e.target.files);
+        const formData = new FormData();
+        formData.append('gif', e.target.files[0]);
+        axios.post('/room/{{room._id}}/gif', formData)
+          .then(() => {
+            e.target.file = null;
+          })
+          .catch((err) => {
+            console.error(err);
+          });
+      });
+    </script>
+  {% endblock %}
